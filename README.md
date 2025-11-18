@@ -4,7 +4,7 @@
 This project implements binary classifiers to identify food items that are **not ultra-processed** (positive class). The goal is to distinguish between ultra-processed foods (class 3) and all other food categories (classes 0, 1, 2).
 
 ## Team
-- Team ID: T09
+- Team ID: T01
 - Author: Gabriel Urbina
 
 ## Project Structure
@@ -59,11 +59,11 @@ python main.py
 
 ## Results
 
-Model comparison results are saved to `t09_model_comparison.csv` and detailed results (including best hyperparameters) are saved to `t09_detailed_results.pkl`.
+Model comparison results are saved to `t01_model_comparison.csv` and detailed results (including best hyperparameters) are saved to `t01_detailed_results.pkl`.
 
 ## Notes
 
-- Random seed is set to 9 (TeamID 09) for reproducibility
-- All generated files use the `t09_` prefix as required
+- Random seed is set to 1 (TeamID 01) for reproducibility
+- All generated files use the `t01_` prefix as required
 - Preprocessed data is saved for easy reloading in future runs
 
