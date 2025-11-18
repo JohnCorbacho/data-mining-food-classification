@@ -41,9 +41,9 @@ All models are evaluated using:
 
 - `main.py` - Main script containing EDA, preprocessing, and classification
 - `product_data.csv` - Input dataset
-- `t09_preprocessed_data.pkl` - Saved preprocessed data (generated)
-- `t09_model_comparison.csv` - Model comparison results (generated)
-- `t09_detailed_results.pkl` - Detailed results with best parameters (generated)
+- `t01_preprocessed_data.pkl` - Saved preprocessed data (generated)
+- `t01_model_comparison.csv` - Model comparison results (generated)
+- `t01_detailed_results.pkl` - Detailed results with best parameters (generated)
 
 ## Requirements
 
