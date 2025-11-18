@@ -183,9 +183,9 @@ preprocessed_data = {
     'preprocessor': preprocessor
 }
 
-with open('t09_preprocessed_data.pkl', 'wb') as f:
+with open('t01_preprocessed_data.pkl', 'wb') as f:
     pickle.dump(preprocessed_data, f)
-print("Preprocessed data saved to 't09_preprocessed_data.pkl'")
+print("Preprocessed data saved to 't01_preprocessed_data.pkl'")
 
 # ------------------------------------------------------------
 # PART 3 — CLASSIFICATION MODELS
@@ -367,13 +367,13 @@ summary_df = pd.DataFrame(summary_data)
 print("\n" + summary_df.to_string(index=False))
 
 # Save summary to CSV
-summary_df.to_csv('t09_model_comparison.csv', index=False)
-print("\nModel comparison saved to 't09_model_comparison.csv'")
+summary_df.to_csv('t01_model_comparison.csv', index=False)
+print("\nModel comparison saved to 't01_model_comparison.csv'")
 
 # Save detailed results
-with open('t09_detailed_results.pkl', 'wb') as f:
+with open('t01_detailed_results.pkl', 'wb') as f:
     pickle.dump(all_results, f)
-print("Detailed results saved to 't09_detailed_results.pkl'")
+print("Detailed results saved to 't01_detailed_results.pkl'")
 
 print("\n" + "="*60)
 print("STEP 3 COMPLETE!")
