@@ -1,0 +1,380 @@
+# ============================================================
+#   TEAM T01 — PART 1 (EDA) + PART 2 (PREPROCESSING)
+#
+#   Author: Gabriel Urbina
+#
+#   File: t01_edaandpreprocessing.py
+#
+#   Description: Performs full EDA and preprocessing for the
+#                Data Mining Project (Food Processing Levels)
+# ============================================================
+
+# ------------------------------------------------------------
+# IMPORT LIBRARIES
+# ------------------------------------------------------------
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+from sklearn.dummy import DummyClassifier
+
+from imblearn.over_sampling import SMOTE
+
+import pickle
+
+pd.set_option("display.max_columns", None)
+
+# ------------------------------------------------------------
+# PART 1 — EXPLORATORY DATA ANALYSIS (EDA)
+# ------------------------------------------------------------
+
+# 1. Load Data
+df = pd.read_csv("product_data.csv")
+print("Dataset loaded successfully!")
+print("Shape:", df.shape)
+print(df.head())
+
+# ------------------------------------------------------------
+# 1.1 DATA STRUCTURE
+# ------------------------------------------------------------
+print("\n=== DATA TYPES ===")
+print(df.dtypes)
+
+print("\n=== MISSING VALUES ===")
+print(df.isna().sum())
+
+# Identify numeric & categorical features
+numeric_features = df.select_dtypes(include=[np.number]).columns.tolist()
+categorical_features = df.select_dtypes(exclude=[np.number]).columns.tolist()
+
+print("\nNumeric Features:", numeric_features)
+print("Categorical Features:", categorical_features)
+
+# ------------------------------------------------------------
+# 1.2 TARGET DISTRIBUTION
+# ------------------------------------------------------------
+# Plot original f_FPro_class distribution
+plt.figure(figsize=(6, 4))
+sns.countplot(x=df['f_FPro_class'])
+plt.title("Distribution of f_FPro_class (0–3)")
+plt.show()
+
+print("\nOriginal class distribution:")
+print(df['f_FPro_class'].value_counts(normalize=True))
+
+# Convert to binary target:
+# 0 = ultra-processed (class 3)
+# 1 = all other classes (0, 1, 2)
+df['binary_target'] = df['f_FPro_class'].apply(lambda x: 0 if x == 3 else 1)
+
+plt.figure(figsize=(6, 4))
+sns.countplot(x=df['binary_target'])
+plt.title("Binary Target (1 = non-ultra-processed)")
+plt.show()
+
+print("\nBinary class distribution:")
+print(df['binary_target'].value_counts(normalize=True))
+
+# ------------------------------------------------------------
+# 1.3 DESCRIPTIVE STATISTICS
+# ------------------------------------------------------------
+print("\n=== SUMMARY OF NUMERIC FEATURES ===")
+print(df[numeric_features].describe())
+
+print("\n=== SUMMARY BY TARGET CLASS ===")
+print(df.groupby("binary_target")[numeric_features].describe())
+
+# Histograms for all numeric values
+df[numeric_features].hist(figsize=(15, 12), bins=30)
+plt.tight_layout()
+plt.show()
+
+# Boxplots for each numeric feature by class
+for col in numeric_features:
+    plt.figure(figsize=(6, 4))
+    sns.boxplot(x="binary_target", y=col, data=df)
+    plt.title(f"{col} Distribution by Class")
+    plt.show()
+
+# Correlation heatmap
+plt.figure(figsize=(12, 10))
+sns.heatmap(df[numeric_features].corr(), cmap="coolwarm")
+plt.title("Correlation Heatmap")
+plt.show()
+
+# ------------------------------------------------------------
+# PART 2 — DATA PREPROCESSING
+# ------------------------------------------------------------
+
+# 2.2 Feature Cleaning & Selection
+# ------------------------------------------------------------
+# Drop irrelevant text columns
+drop_columns = ["original_ID", "name", "brand", "store"]
+df = df.drop(columns=drop_columns, errors="ignore")
+
+# Update numeric & categorical feature lists after dropping columns
+numeric_features = df.select_dtypes(include=[np.number]).columns.tolist()
+
+# Remove target column from numeric features
+if "binary_target" in numeric_features:
+    numeric_features.remove("binary_target")
+
+categorical_features = df.select_dtypes(exclude=[np.number]).columns.tolist()
+
+# Handle missing numeric values
+df[numeric_features] = df[numeric_features].fillna(df[numeric_features].median())
+
+# ------------------------------------------------------------
+# 2.3 Handling Class Imbalance (SMOTE)
+# ------------------------------------------------------------
+# Separate features and target
+X = df.drop(columns=["binary_target"])
+y = df["binary_target"]
+
+# Train/Validation/Test split (70% train, 15% val, 15% test)
+# Using random_state=9 for TeamID 09
+X_train, X_temp, y_train, y_temp = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=9
+)
+X_val, X_test, y_val, y_test = train_test_split(
+    X_temp, y_temp, test_size=0.5, stratify=y_temp, random_state=9
+)
+
+# Preprocess features: scale numeric, encode categorical
+preprocessor = ColumnTransformer(
+    transformers=[
+        ("num", StandardScaler(), numeric_features),
+        ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_features)
+    ]
+)
+
+# Fit-transform training data, transform validation/test
+X_train_pre = preprocessor.fit_transform(X_train)
+X_val_pre = preprocessor.transform(X_val)
+X_test_pre = preprocessor.transform(X_test)
+
+# Apply SMOTE to training data only
+sm = SMOTE(random_state=9)
+X_train_balanced, y_train_balanced = sm.fit_resample(X_train_pre, y_train)
+
+print("\nPreprocessing complete. Training data balanced with SMOTE.")
+print("Original training class distribution:\n", y_train.value_counts())
+print("Balanced training class distribution:\n", pd.Series(y_train_balanced).value_counts())
+
+# ------------------------------------------------------------
+# SAVE PREPROCESSED DATA FOR EASIER LOADING
+# ------------------------------------------------------------
+print("\n=== SAVING PREPROCESSED DATA ===")
+preprocessed_data = {
+    'X_train_balanced': X_train_balanced,
+    'y_train_balanced': y_train_balanced,
+    'X_val_pre': X_val_pre,
+    'y_val': y_val,
+    'X_test_pre': X_test_pre,
+    'y_test': y_test,
+    'preprocessor': preprocessor
+}
+
+with open('t09_preprocessed_data.pkl', 'wb') as f:
+    pickle.dump(preprocessed_data, f)
+print("Preprocessed data saved to 't09_preprocessed_data.pkl'")
+
+# ------------------------------------------------------------
+# PART 3 — CLASSIFICATION MODELS
+# ------------------------------------------------------------
+
+print("\n" + "="*60)
+print("PART 3: CLASSIFICATION MODELS")
+print("="*60)
+
+# Helper function to evaluate models
+def evaluate_model(model, X_train, y_train, X_val, y_val, X_test, y_test, model_name):
+    """Evaluate model on train, validation, and test sets"""
+    results = {}
+    
+    # Predictions on all sets
+    y_train_pred = model.predict(X_train)
+    y_val_pred = model.predict(X_val)
+    y_test_pred = model.predict(X_test)
+    
+    # Probabilities for AUC
+    y_train_proba = model.predict_proba(X_train)[:, 1]
+    y_val_proba = model.predict_proba(X_val)[:, 1]
+    y_test_proba = model.predict_proba(X_test)[:, 1]
+    
+    # Calculate metrics for each set
+    for set_name, y_true, y_pred, y_proba in [
+        ('train', y_train, y_train_pred, y_train_proba),
+        ('val', y_val, y_val_pred, y_val_proba),
+        ('test', y_test, y_test_pred, y_test_proba)
+    ]:
+        results[f'{set_name}_accuracy'] = accuracy_score(y_true, y_pred)
+        results[f'{set_name}_precision'] = precision_score(y_true, y_pred)
+        results[f'{set_name}_recall'] = recall_score(y_true, y_pred)
+        results[f'{set_name}_f1'] = f1_score(y_true, y_pred)
+        results[f'{set_name}_auc'] = roc_auc_score(y_true, y_proba)
+    
+    # Print results
+    print(f"\n{model_name} Results:")
+    print("-" * 60)
+    print(f"{'Set':<10} {'Accuracy':<10} {'Precision':<10} {'Recall':<10} {'F1':<10} {'AUC':<10}")
+    print("-" * 60)
+    for set_name in ['train', 'val', 'test']:
+        print(f"{set_name:<10} {results[f'{set_name}_accuracy']:<10.4f} "
+              f"{results[f'{set_name}_precision']:<10.4f} {results[f'{set_name}_recall']:<10.4f} "
+              f"{results[f'{set_name}_f1']:<10.4f} {results[f'{set_name}_auc']:<10.4f}")
+    
+    return results
+
+# Store all results
+all_results = {}
+
+# ------------------------------------------------------------
+# MODEL 1: BASELINE CLASSIFIER (Majority Class)
+# ------------------------------------------------------------
+print("\n" + "="*60)
+print("MODEL 1: BASELINE CLASSIFIER (Majority Class)")
+print("="*60)
+
+baseline = DummyClassifier(strategy='most_frequent', random_state=9)
+baseline.fit(X_train_balanced, y_train_balanced)
+baseline_results = evaluate_model(baseline, X_train_balanced, y_train_balanced, 
+                                  X_val_pre, y_val, X_test_pre, y_test, "Baseline")
+all_results['Baseline'] = baseline_results
+
+# ------------------------------------------------------------
+# MODEL 2: DECISION TREE
+# ------------------------------------------------------------
+print("\n" + "="*60)
+print("MODEL 2: DECISION TREE - Hyperparameter Tuning")
+print("="*60)
+
+dt = DecisionTreeClassifier(random_state=9)
+param_grid_dt = {
+    'max_depth': [5, 10, 20, None],
+    'min_samples_split': [2, 10, 50],
+    'min_samples_leaf': [1, 5, 20],
+    'criterion': ['gini', 'entropy']
+}
+
+print("Performing grid search...")
+grid_search_dt = GridSearchCV(dt, param_grid_dt, cv=5, scoring='f1', n_jobs=-1, verbose=1)
+grid_search_dt.fit(X_train_balanced, y_train_balanced)
+
+print(f"\nBest parameters: {grid_search_dt.best_params_}")
+print(f"Best validation F1 score: {grid_search_dt.best_score_:.4f}")
+
+# Evaluate best model
+dt_best = grid_search_dt.best_estimator_
+dt_results = evaluate_model(dt_best, X_train_balanced, y_train_balanced,
+                            X_val_pre, y_val, X_test_pre, y_test, "Decision Tree")
+all_results['Decision Tree'] = dt_results
+all_results['Decision Tree']['best_params'] = grid_search_dt.best_params_
+
+# ------------------------------------------------------------
+# MODEL 3: RANDOM FOREST
+# ------------------------------------------------------------
+print("\n" + "="*60)
+print("MODEL 3: RANDOM FOREST - Hyperparameter Tuning")
+print("="*60)
+
+rf = RandomForestClassifier(random_state=9, n_jobs=-1)
+param_grid_rf = {
+    'n_estimators': [50, 100, 200],
+    'max_depth': [5, 10, 20, None],
+    'min_samples_split': [2, 10, 50],
+    'max_features': ['sqrt', 'log2', 0.5]
+}
+
+print("Performing grid search...")
+grid_search_rf = GridSearchCV(rf, param_grid_rf, cv=5, scoring='f1', n_jobs=-1, verbose=1)
+grid_search_rf.fit(X_train_balanced, y_train_balanced)
+
+print(f"\nBest parameters: {grid_search_rf.best_params_}")
+print(f"Best validation F1 score: {grid_search_rf.best_score_:.4f}")
+
+# Evaluate best model
+rf_best = grid_search_rf.best_estimator_
+rf_results = evaluate_model(rf_best, X_train_balanced, y_train_balanced,
+                            X_val_pre, y_val, X_test_pre, y_test, "Random Forest")
+all_results['Random Forest'] = rf_results
+all_results['Random Forest']['best_params'] = grid_search_rf.best_params_
+
+# ------------------------------------------------------------
+# MODEL 4: LOGISTIC REGRESSION
+# ------------------------------------------------------------
+print("\n" + "="*60)
+print("MODEL 4: LOGISTIC REGRESSION - Hyperparameter Tuning")
+print("="*60)
+
+lr = LogisticRegression(random_state=9, max_iter=1000, n_jobs=-1)
+# Note: 'l1' penalty only works with 'liblinear' solver
+# 'l2' penalty works with both 'liblinear' and 'lbfgs'
+param_grid_lr = [
+    {'C': [0.01, 0.1, 1.0, 10.0, 100.0], 'penalty': ['l1'], 'solver': ['liblinear']},
+    {'C': [0.01, 0.1, 1.0, 10.0, 100.0], 'penalty': ['l2'], 'solver': ['liblinear', 'lbfgs']}
+]
+
+print("Performing grid search...")
+grid_search_lr = GridSearchCV(lr, param_grid_lr, cv=5, scoring='f1', n_jobs=-1, verbose=1)
+grid_search_lr.fit(X_train_balanced, y_train_balanced)
+
+print(f"\nBest parameters: {grid_search_lr.best_params_}")
+print(f"Best validation F1 score: {grid_search_lr.best_score_:.4f}")
+
+# Evaluate best model
+lr_best = grid_search_lr.best_estimator_
+lr_results = evaluate_model(lr_best, X_train_balanced, y_train_balanced,
+                           X_val_pre, y_val, X_test_pre, y_test, "Logistic Regression")
+all_results['Logistic Regression'] = lr_results
+all_results['Logistic Regression']['best_params'] = grid_search_lr.best_params_
+
+# ------------------------------------------------------------
+# SUMMARY: COMPARISON OF ALL MODELS
+# ------------------------------------------------------------
+print("\n" + "="*60)
+print("SUMMARY: MODEL COMPARISON (TEST SET)")
+print("="*60)
+
+summary_data = {
+    'Model': [],
+    'Accuracy': [],
+    'Precision': [],
+    'Recall': [],
+    'F1': [],
+    'AUC': []
+}
+
+for model_name, results in all_results.items():
+    # Check if this entry has test metrics (not just best_params)
+    if 'test_accuracy' in results:
+        summary_data['Model'].append(model_name)
+        summary_data['Accuracy'].append(results['test_accuracy'])
+        summary_data['Precision'].append(results['test_precision'])
+        summary_data['Recall'].append(results['test_recall'])
+        summary_data['F1'].append(results['test_f1'])
+        summary_data['AUC'].append(results['test_auc'])
+
+summary_df = pd.DataFrame(summary_data)
+print("\n" + summary_df.to_string(index=False))
+
+# Save summary to CSV
+summary_df.to_csv('t09_model_comparison.csv', index=False)
+print("\nModel comparison saved to 't09_model_comparison.csv'")
+
+# Save detailed results
+with open('t09_detailed_results.pkl', 'wb') as f:
+    pickle.dump(all_results, f)
+print("Detailed results saved to 't09_detailed_results.pkl'")
+
+print("\n" + "="*60)
+print("STEP 3 COMPLETE!")
+print("="*60)
